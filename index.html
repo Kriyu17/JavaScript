@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scientific Calculator</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 2rem 1rem;
+    background: #f0f2f5;
+    font-family: 'Exo 2', sans-serif;
+  }
+  .calc {
+    background: #ffffff;
+    border: 1px solid #dde1e7;
+    border-radius: 16px;
+    width: 400px;
+    overflow: hidden;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+  }
+  .screen {
+    background: #0a0f1c;
+    padding: 1.2rem 1.25rem 1rem;
+    min-height: 115px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .s-hist {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+    color: #4a9eff66;
+    min-height: 16px;
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .s-expr {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px;
+    color: #4a9effaa;
+    min-height: 18px;
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .s-main {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 34px;
+    color: #7ec8ff;
+    text-align: right;
+    line-height: 1.1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    letter-spacing: 0.5px;
+  }
+  .s-main.err { font-size: 18px; color: #f09595; }
+  .mrow {
+    padding: 7px 1.25rem 5px;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    border-bottom: 1px solid #eaecf0;
+    background: #fff;
+  }
+  .mbtn {
+    font-family: 'Exo 2', sans-serif;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 3px 10px;
+    border-radius: 20px;
+    border: 1px solid #dde1e7;
+    background: transparent;
+    color: #666;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.5px;
+  }
+  .mbtn.on {
+    background: #0a0f1c;
+    color: #7ec8ff;
+    border-color: #7ec8ff55;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 1px;
+    background: #eaecf0;
+  }
+  .btn {
+    font-family: 'Exo 2', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    background: #ffffff;
+    border: none;
+    height: 52px;
+    cursor: pointer;
+    color: #1a1a1a;
+    transition: background 0.1s, transform 0.06s;
+    user-select: none;
+    letter-spacing: 0.3px;
+    width: 100%;
+  }
+  .btn:hover  { background: #f5f7fa; }
+  .btn:active { transform: scale(0.91); background: #eaecf0; }
+  .btn.op     { color: #378add; font-weight: 600; }
+  .btn.fn     { color: #1D9E75; font-size: 12px; }
+  .btn.eq     { background: #0a0f1c; color: #7ec8ff; font-size: 16px; font-weight: 600; }
+  .btn.eq:hover { background: #162030; }
+  .btn.ac     { color: #E24B4A; font-weight: 700; font-size: 13px; }
+  .btn.ce     { color: #f0a040; font-weight: 600; }
+  .btn.num    { color: #1a1a1a; }
+  .btn.const  { color: #c084fc; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="calc">
+  <div class="screen">
+    <div class="s-hist" id="hist"></div>
+    <div class="s-expr" id="expr"></div>
+    <div class="s-main" id="disp">0</div>
+  </div>
+  <div class="mrow">
+    <button class="mbtn on" id="bdeg" onclick="setMode('deg')">DEG</button>
+    <button class="mbtn"    id="brad" onclick="setMode('rad')">RAD</button>
+    <span style="margin-left:auto;font-size:11px;color:#999;font-family:'Share Tech Mono',monospace" id="mlbl">DEG</span>
+  </div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<script>
+const disp   = document.getElementById('disp');
+const exprEl = document.getElementById('expr');
+const histEl = document.getElementById('hist');
+
+let expr = '', lastResult = '', isResult = false, angleMode = 'deg';
+
+function setMode(m) {
+  angleMode = m;
+  document.getElementById('bdeg').classList.toggle('on', m === 'deg');
+  document.getElementById('brad').classList.toggle('on', m === 'rad');
+  document.getElementById('mlbl').textContent = m.toUpperCase();
+}
+
+function fmt(n) {
+  if (!isFinite(n)) return n > 0 ? 'Infinity' : '-Infinity';
+  if (isNaN(n))     return 'Error';
+  if (Math.abs(n) >= 1e15 || (Math.abs(n) < 1e-9 && n !== 0))
+    return n.toExponential(8);
+  return parseFloat(n.toPrecision(12)).toString();
+}
+
+function calc() {
+  try {
+    let e = expr;
+    const d = angleMode === 'deg';
+
+    e = e.replace(/×/g, '*').replace(/÷/g, '/');
+    e = e.replace(/π/g, '(Math.PI)');
+    e = e.replace(/\be\b/g, '(Math.E)');
+    e = e
+      .replace(/sinh\(/g,  'Math.sinh(')
+      .replace(/cosh\(/g,  'Math.cosh(')
+      .replace(/tanh\(/g,  'Math.tanh(')
+      .replace(/sin\(/g,   d ? '(x=>Math.sin(x*Math.PI/180))('  : 'Math.sin(')
+      .replace(/cos\(/g,   d ? '(x=>Math.cos(x*Math.PI/180))('  : 'Math.cos(')
+      .replace(/tan\(/g,   d ? '(x=>Math.tan(x*Math.PI/180))('  : 'Math.tan(')
+      .replace(/asin\(/g,  d ? '(x=>Math.asin(x)*180/Math.PI)(' : 'Math.asin(')
+      .replace(/acos\(/g,  d ? '(x=>Math.acos(x)*180/Math.PI)(' : 'Math.acos(')
+      .replace(/atan\(/g,  d ? '(x=>Math.atan(x)*180/Math.PI)(' : 'Math.atan(')
+      .replace(/log10\(/g, 'Math.log10(')
+      .replace(/log2\(/g,  'Math.log2(')
+      .replace(/log\(/g,   'Math.log10(')
+      .replace(/ln\(/g,    'Math.log(')
+      .replace(/sqrt\(/g,  'Math.sqrt(')
+      .replace(/cbrt\(/g,  'Math.cbrt(')
+      .replace(/abs\(/g,   'Math.abs(')
+      .replace(/floor\(/g, 'Math.floor(')
+      .replace(/ceil\(/g,  'Math.ceil(')
+      .replace(/round\(/g, 'Math.round(')
+      .replace(/\^/g,      '**')
+      .replace(/(\d)\s*\(/g, '$1*(');
+
+    let v = Function('"use strict";return(' + e + ')')();
+    return fmt(v);
+  } catch(err) {
+    return 'Error';
+  }
+}
+
+function setDisp(v, cls) {
+  disp.textContent = v || '0';
+  disp.className   = 's-main' + (cls ? ' ' + cls : '');
+}
+
+function press(val, type) {
+  if (type === 'ac') {
+    expr = ''; lastResult = ''; isResult = false;
+    histEl.textContent = ''; exprEl.textContent = ''; setDisp('0');
+  }
+  else if (type === 'ce') {
+    if (isResult) {
+      expr = ''; lastResult = ''; isResult = false;
+      histEl.textContent = ''; exprEl.textContent = ''; setDisp('0');
+    } else {
+      expr = expr.slice(0, -1) || '';
+      exprEl.textContent = expr;
+      setDisp(expr || '0');
+    }
+  }
+  else if (type === 'eq') {
+    if (!expr) return;
+    histEl.textContent = expr + ' =';
+    let r = calc();
+    lastResult = r; isResult = true;
+    exprEl.textContent = '';
+    setDisp(r, r === 'Error' ? 'err' : '');
+  }
+  else if (type === 'sign') {
+    if (isResult) { expr = '-' + lastResult; isResult = false; }
+    else if (expr.startsWith('-')) expr = expr.slice(1);
+    else expr = '-' + expr;
+    exprEl.textContent = expr;
+    setDisp(expr || '0');
+  }
+  else if (type === 'pct') {
+    if (isResult) { expr = lastResult + '/100'; isResult = false; }
+    else expr += '/100';
+    exprEl.textContent = expr;
+    setDisp(expr);
+  }
+  else if (type === 'inv') {
+    let base = isResult ? lastResult : expr;
+    if (!base) return;
+    expr = '1/(' + base + ')'; isResult = false;
+    exprEl.textContent = expr; setDisp(expr);
+  }
+  else if (type === 'sq') {
+    let base = isResult ? lastResult : expr;
+    if (!base) return;
+    expr = '(' + base + ')**2'; isResult = false;
+    exprEl.textContent = expr; setDisp(expr);
+  }
+  else if (type === 'cube') {
+    let base = isResult ? lastResult : expr;
+    if (!base) return;
+    expr = '(' + base + ')**3'; isResult = false;
+    exprEl.textContent = expr; setDisp(expr);
+  }
+  else if (type === 'pow') {
+    if (isResult) { expr = lastResult; isResult = false; }
+    expr += '^';
+    exprEl.textContent = expr; setDisp(expr || '0');
+  }
+  else if (type === 'fn' || type === 'const' || type === 'paren') {
+    if (isResult && (type === 'const' || type === 'fn')) { expr = ''; isResult = false; }
+    else if (isResult && type === 'paren') { isResult = false; }
+    if (type === 'fn') expr += val + '(';
+    else expr += val;
+    exprEl.textContent = expr; setDisp(expr || '0');
+  }
+  else {
+    if (isResult && (type === 'num' || type === 'dot')) {
+      expr = ''; isResult = false; histEl.textContent = '';
+    } else if (isResult && type === 'op') {
+      expr = lastResult; isResult = false;
+    }
+    expr += val;
+    exprEl.textContent = expr; setDisp(expr || '0');
+  }
+}
+
+const rows = [
+  [['sin','fn'],  ['cos','fn'],  ['tan','fn'],  ['(','paren'],  [')','paren']],
+  [['asin','fn'], ['acos','fn'], ['atan','fn'], ['π','const'],  ['e','const']],
+  [['log','fn'],  ['ln','fn'],   ['sqrt','fn'], ['cbrt','fn'],  ['abs','fn']],
+  [['x²','sq'],   ['x³','cube'], ['xⁿ','pow'],  ['1/x','inv'],  ['%','pct']],
+  [['AC','ac'],   ['CE','ce'],   ['±','sign'],  ['÷','op'],     ['⌫','ce']],
+  [['7','num'],   ['8','num'],   ['9','num'],   ['×','op'],     ['','blank']],
+  [['4','num'],   ['5','num'],   ['6','num'],   ['-','op'],     ['=','eq']],
+  [['1','num'],   ['2','num'],   ['3','num'],   ['+','op'],     ['','blank']],
+  [['0','num'],   ['.','dot'],   ['','blank'],  ['','blank'],   ['','blank']],
+];
+
+const grid = document.getElementById('grid');
+
+rows.forEach(row => {
+  row.forEach(([label, type]) => {
+    if (type === 'blank') {
+      const d = document.createElement('div');
+      d.style.background = '#ffffff';
+      grid.appendChild(d);
+      return;
+    }
+    const b = document.createElement('button');
+    let cls = 'btn ';
+    if      (type === 'ac')                    cls += 'ac';
+    else if (type === 'ce')                    cls += 'ce';
+    else if (type === 'eq')                    cls += 'eq';
+    else if (type === 'fn')                    cls += 'fn';
+    else if (type === 'op')                    cls += 'op';
+    else if (type === 'num' || type === 'dot') cls += 'num';
+    else if (type === 'const')                 cls += 'const';
+    else                                       cls += 'fn';
+    b.className   = cls;
+    b.textContent = label;
+    b.onclick     = () => press(label, type);
+    grid.appendChild(b);
+  });
+});
+
+document.addEventListener('keydown', ev => {
+  const k = ev.key;
+  if      (k >= '0' && k <= '9')      press(k, 'num');
+  else if (k === '.')                  press('.', 'dot');
+  else if (k === '+')                  press('+', 'op');
+  else if (k === '-')                  press('-', 'op');
+  else if (k === '*')                  press('×', 'op');
+  else if (k === '/')                  press('÷', 'op');
+  else if (k === '(')                  press('(', 'paren');
+  else if (k === ')')                  press(')', 'paren');
+  else if (k === '^')                  press('^', 'pow');
+  else if (k === '%')                  press('%', 'pct');
+  else if (k === 'Enter' || k === '=') press('', 'eq');
+  else if (k === 'Backspace')          press('', 'ce');
+  else if (k === 'Delete' || k === 'Escape') press('', 'ac');
+});
+</script>
+</body>
+</html>
